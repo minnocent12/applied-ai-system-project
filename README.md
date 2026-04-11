@@ -159,7 +159,7 @@ Open [http://localhost:8501](http://localhost:8501) in your browser.
 pytest tests/ -v
 ```
 
-All 22 tests cover:
+All 23 tests cover:
 - Input validation and guardrails
 - Response parsing helpers
 - The full agentic loop (API calls are mocked — no key required for tests)
@@ -214,7 +214,7 @@ Choosing the Google Gemini free tier (20 req/day on `gemini-2.5-flash`, 1,500 re
 Input is validated locally (empty check, minimum length, 200-line cap) before any network call is made. This keeps costs low and prevents the model from wasting a response on nonsense input. The trade-off is that the 200-line limit excludes large files — a deliberate scope decision for a demo tool.
 
 **Mocked tests — no API key required**  
-All 22 tests use `unittest.mock.patch` to replace the Gemini calls with fixed strings. This means the test suite runs instantly on any machine, including CI, without credentials. The trade-off is that the mocks don't catch prompt-quality regressions — those require manual end-to-end testing.
+All 23 tests use `unittest.mock.patch` to replace the Gemini calls with fixed strings. This means the test suite runs instantly on any machine, including CI, without credentials. The trade-off is that the mocks don't catch prompt-quality regressions — those require manual end-to-end testing.
 
 **Streamlit for the UI**  
 Streamlit let the UI be built entirely in Python without any HTML/CSS/JavaScript. The trade-off is limited control over layout and the stateless re-run model, which required careful use of `st.session_state` to preserve step results across interactions.

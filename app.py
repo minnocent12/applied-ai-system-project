@@ -138,6 +138,9 @@ if st.session_state.current_result:
     st.divider()
     st.subheader("Investigation Report")
 
+    with st.expander("📄 Code Submitted", expanded=True):
+        st.code(r["code"], language="python")
+
     verdict_icons = {
         "VERIFIED": "✅",
         "PARTIAL": "⚠️",

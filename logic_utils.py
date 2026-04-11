@@ -2,7 +2,7 @@
 Helper utilities for parsing and interpreting agent responses.
 
 These functions are used by app.py to extract structured information
-from the free-text responses returned by the Claude agent steps.
+from the free-text responses returned by the Gemini agent steps.
 """
 
 import re
