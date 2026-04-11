@@ -1,13 +1,13 @@
 import os
 
-import streamlit as st
 from dotenv import load_dotenv
 
+load_dotenv()
+
+import streamlit as st
 from agent import get_client, analyze_code, identify_bugs, propose_fix, verify_fix
 from guardrails import validate_input, log_investigation, log_error
 from logic_utils import count_bugs_mentioned, parse_verification_verdict, extract_code_block
-
-load_dotenv()
 
 st.set_page_config(page_title="AI Code Glitch Investigator", page_icon="🔍")
 st.title("🔍 AI Code Glitch Investigator")

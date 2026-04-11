@@ -81,18 +81,25 @@ _client: genai.Client | None = None
 # ---------------------------------------------------------------------------
 
 def _call_gemini(system: str, user: str) -> str:
-    """Send a single-turn message to Gemini and return the response text."""
-    response = _client.models.generate_content(
-        model=MODEL,
-        contents=user,
-        config=types.GenerateContentConfig(system_instruction=system),
-    )
+    """Send a single-turn message to Gemini/Gemma and return the response text."""
+    if MODEL.startswith("gemma"):
+        # Gemma models don't support system_instruction — prepend it to the user message
+        response = _client.models.generate_content(
+            model=MODEL,
+            contents=f"{system}\n\n{user}",
+        )
+    else:
+        response = _client.models.generate_content(
+            model=MODEL,
+            contents=user,
+            config=types.GenerateContentConfig(system_instruction=system),
+        )
 
     usage = getattr(response, "usage_metadata", None)
     log_api_call(
         model=MODEL,
-        input_tokens=getattr(usage, "prompt_token_count", 0) if usage else 0,
-        output_tokens=getattr(usage, "candidates_token_count", 0) if usage else 0,
+        input_tokens=getattr(usage, "prompt_token_count", None) or 0,
+        output_tokens=getattr(usage, "candidates_token_count", None) or 0,
     )
 
     return response.text

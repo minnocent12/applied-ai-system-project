@@ -198,7 +198,7 @@ Override the default model via `.env`:
 GEMINI_MODEL=gemini-2.0-flash-lite
 ```
 
-Default is `gemini-2.0-flash` — fast, free tier, 1,500 requests/day.
+Default is `gemini-2.5-flash`. For higher limits (1,500 req/day) use `gemini-2.0-flash` — requires an API key from [aistudio.google.com/app/apikey](https://aistudio.google.com/app/apikey).
 
 ---
 
