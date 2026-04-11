@@ -153,11 +153,9 @@ if st.session_state.current_result:
 
     with st.expander("📋 Step 1 — Code Analysis", expanded=True):
         st.write(res["analysis"])
-        st.code(res["analysis"], language="text")
 
     with st.expander("🐛 Step 2 — Bugs Identified", expanded=True):
         st.write(res["bugs"])
-        st.code(res["bugs"], language="text")
 
     with st.expander("🔧 Step 3 — Proposed Fix", expanded=True):
         st.write(res["fix"])
@@ -171,7 +169,6 @@ if st.session_state.current_result:
             st.warning(res["verification"])
         else:
             st.error(res["verification"])
-        st.code(res["verification"], language="text")
 
 # ---------------------------------------------------------------------------
 # Past investigations
