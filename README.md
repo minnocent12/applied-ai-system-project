@@ -267,3 +267,27 @@ I would add streaming output earlier — showing the model's response token-by-t
 
 **Biggest takeaway**  
 AI is most powerful when it's given a well-defined role, a specific task, and the output of prior reasoning as context. Vague prompts produce vague answers. Structured, sequential workflows produce results you can actually ship.
+
+---
+
+## ⚖️ Reflection and Ethics
+
+**Limitations and biases in the system**
+
+The agent inherits the biases of the underlying model. Gemini was trained predominantly on English-language code and documentation, so it performs best on conventional Python idioms and may misdiagnose bugs in unconventional or domain-specific code. The system also has a structural bias toward finding bugs: the Identify step is prompted to list every bug it sees, which means it will occasionally flag stylistic choices or working code as errors (false positives). The 200-line input cap is a practical guardrail but excludes real-world functions that legitimately need more context to analyze correctly. Finally, the Verify step asks the same model to critique its own fix — a model with a systematic reasoning error will make that same error in both the Fix and Verify steps, so `VERIFIED` is not a guarantee of correctness.
+
+**Potential for misuse and prevention**
+
+The most direct misuse would be submitting code that contains secrets — API keys, passwords, or personal data — and having that content sent to a third-party API (Google). The current guardrails do not scan for credential patterns; a future version should. A subtler misuse is over-reliance: a developer who blindly applies every `VERIFIED` fix without reading it is outsourcing judgment to a model that can be confidently wrong. The UI addresses this by displaying the full reasoning at every step so the user can read before applying, but that only helps if the user actually reads it. There is also the risk of using the tool to obfuscate intentionally malicious code as "debugging" — the system has no way to detect that intent. Input length and rate limits reduce the blast radius but do not eliminate the risk.
+
+**What surprised me while testing**
+
+The most surprising finding was how sensitive the Identify step was to variable naming. Snippets with descriptive names (`calculate_average`, `user_balance`) produced detailed, accurate bug reports. Nearly identical logic with single-letter variables (`def f(x): return x/y`) caused the model to misread intent entirely and report the wrong bug — or miss bugs altogether. This was not a failure of the model's reasoning ability but of the context it had to reason from. It reinforced that AI debugging tools amplify the quality of the code they receive; they do not compensate for it.
+
+**Collaboration with AI during this project**
+
+AI was used throughout this project as a design partner, not just a code generator.
+
+*One instance where the AI suggestion was genuinely helpful:* When designing the agentic loop, I asked the AI whether to use one large prompt or break the task into steps. It explained that single-shot prompts asking a model to simultaneously understand, find, fix, and verify bugs tend to collapse into shallow responses because each task competes for the model's attention. It recommended separate system prompts per step so each instruction could be precise and unambiguous. That suggestion directly shaped the four-step architecture and measurably improved output quality.
+
+*One instance where the AI suggestion was flawed:* During an early refactor, the AI suggested moving the difficulty-range logic from `app.py` into `logic_utils.py` — a clean separation of concerns. The move itself was correct, but the AI silently preserved the original bug: Hard mode had a range of `(1, 50)`, which was easier than Normal `(1, 100)`. The refactor looked right, the app ran without errors, and the bug would have shipped undetected. Pytest caught it. The lesson: AI-assisted refactors require the same test coverage as manual ones — the model optimizes for "code that runs," not "code that is correct."
