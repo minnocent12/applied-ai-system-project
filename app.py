@@ -1,168 +1,201 @@
-import random
+import os
+
 import streamlit as st
-from logic_utils import check_guess, parse_guess, get_range_for_difficulty, update_score
+from dotenv import load_dotenv
 
+from agent import get_client, analyze_code, identify_bugs, propose_fix, verify_fix
+from guardrails import validate_input, log_investigation, log_error
+from logic_utils import count_bugs_mentioned, parse_verification_verdict, extract_code_block
 
+load_dotenv()
 
-st.set_page_config(page_title="Glitchy Guesser", page_icon="🎮")
+st.set_page_config(page_title="AI Code Glitch Investigator", page_icon="🔍")
+st.title("🔍 AI Code Glitch Investigator")
+st.caption("Paste buggy Python code — an AI agent will investigate it step by step.")
 
-st.title("🎮 Game Glitch Investigator")
-st.caption("An AI-generated guessing game. Something is off.")
+# ---------------------------------------------------------------------------
+# Guard: require API key before anything else
+# ---------------------------------------------------------------------------
+if not os.environ.get("GEMINI_API_KEY"):
+    st.error(
+        "**GEMINI_API_KEY is not set.**  \n"
+        "Copy `.env.example` to `.env`, add your free key from "
+        "https://aistudio.google.com/app/apikey, then restart with `streamlit run app.py`."
+    )
+    st.stop()
 
-st.sidebar.header("Settings")
-
-difficulty = st.sidebar.selectbox(
-    "Difficulty",
-    ["Easy", "Normal", "Hard"],
-    index=1,
-)
-
-attempt_limit_map = {
-    "Easy": 6,
-    "Normal": 8,
-    "Hard": 5,
-}
-attempt_limit = attempt_limit_map[difficulty]
-
-low, high = get_range_for_difficulty(difficulty)
-
-st.sidebar.caption(f"Range: {low} to {high}")
-st.sidebar.caption(f"Attempts allowed: {attempt_limit}")
-
-# FIX: Track difficulty changes and reset everything when it changes
-if "current_difficulty" not in st.session_state:
-    st.session_state.current_difficulty = difficulty
-
-if st.session_state.current_difficulty != difficulty:
-    st.session_state.current_difficulty = difficulty
-    st.session_state.secret = random.randint(low, high)
-    st.session_state.attempts = 0
-    st.session_state.score = 0
-    st.session_state.status = "playing"
-    st.session_state.history = []
-    # FIX: Clear old messages when switching difficulty
-    if "last_message" in st.session_state:
-        del st.session_state.last_message
-    st.rerun()
-
-if "secret" not in st.session_state:
-    st.session_state.secret = random.randint(low, high)
-if "attempts" not in st.session_state:
-    st.session_state.attempts = 0
-if "score" not in st.session_state:
-    st.session_state.score = 0
-if "status" not in st.session_state:
-    st.session_state.status = "playing"
+# ---------------------------------------------------------------------------
+# Session state initialisation
+# ---------------------------------------------------------------------------
 if "history" not in st.session_state:
     st.session_state.history = []
-
+if "current_result" not in st.session_state:
+    st.session_state.current_result = None
 if "input_key" not in st.session_state:
     st.session_state.input_key = 0
 
-st.subheader("Make a guess")
-
-st.info(
-    f"Guess a number between {low} and {high}. "
-    f"Attempts left: {attempt_limit - st.session_state.attempts}"
+# ---------------------------------------------------------------------------
+# Code input
+# ---------------------------------------------------------------------------
+st.subheader("Paste Code to Investigate")
+code_input = st.text_area(
+    "Python code:",
+    height=220,
+    key=f"code_input_{st.session_state.input_key}",
+    placeholder=(
+        "def calculate_average(numbers):\n"
+        "    total = 0\n"
+        "    for n in numbers:\n"
+        "        total = total - n   # bug: should use +\n"
+        "    return total / len(numbers)\n"
+    ),
 )
 
-with st.expander("Developer Debug Info"):
-    st.write("Secret:", st.session_state.secret)
-    st.write("Attempts:", st.session_state.attempts)
-    st.write("Score:", st.session_state.score)
-    st.write("Difficulty:", difficulty)
-    st.write("History:", st.session_state.history)
-
-raw_guess = st.text_input(
-    "Enter your guess:",
-    key=f"guess_input_{difficulty}_{st.session_state.input_key}"
-)
-
+# Three buttons directly below the input box
 col1, col2, col3 = st.columns(3)
 with col1:
-    submit = st.button("Submit Guess 🚀")
+    investigate = st.button("🔍 Investigate", type="primary", use_container_width=True)
 with col2:
-    new_game = st.button("New Game 🔁")
+    if st.button("🗑️ Clear Input", use_container_width=True):
+        st.session_state.input_key += 1
+        st.rerun()
 with col3:
-    show_hint = st.checkbox("Show hint", value=True)
-    
-if new_game:
-    st.session_state.attempts = 0
-    st.session_state.score = 0
-    st.session_state.status = "playing"
-    st.session_state.history = []
-    st.session_state.secret = random.randint(low, high)
-    st.session_state.input_key += 1  # ← clears the input box
+    if st.button("🧹 Clear Results", use_container_width=True):
+        st.session_state.history = []
+        st.session_state.current_result = None
+        st.rerun()
 
-    # FIX: Clear last_message so old win/lose messages 
-    # don't show on new game
-    if "last_message" in st.session_state:
-        del st.session_state.last_message
-    st.rerun()
-
-if st.session_state.status != "playing":
-    # Show the final result message first
-    if "last_message" in st.session_state:
-        msg_type, msg_text = st.session_state.last_message
-        if msg_type == "win":
-            st.balloons()
-            st.success(msg_text)
-        elif msg_type == "lost":
-            st.error(msg_text)
-    # Then show the prompt to start a new game
-    if st.session_state.status == "won":
-        st.info("🎉 Start a new game to play again.")
+# ---------------------------------------------------------------------------
+# Run the agentic investigation
+# ---------------------------------------------------------------------------
+if investigate:
+    valid, error_msg = validate_input(code_input)
+    if not valid:
+        st.error(error_msg)
     else:
-        st.info("😞 Start a new game to try again.")
-    st.stop()
+        with st.status("Agent investigating your code...", expanded=True) as status:
+            try:
+                get_client()
+                lines = len(code_input.splitlines())
 
-if submit:
-    st.session_state.attempts += 1
+                log_investigation(lines, "analyze", "started")
+                st.write("🔬 **Step 1:** Analyzing code intent...")
+                analysis = analyze_code(code_input)
+                log_investigation(lines, "analyze", "done")
 
-    ok, guess_int, err = parse_guess(raw_guess)
+                log_investigation(lines, "identify", "started")
+                st.write("🐛 **Step 2:** Identifying bugs...")
+                bugs = identify_bugs(code_input, analysis)
+                log_investigation(lines, "identify", "done")
 
-    if not ok:
-        st.session_state.history.append(raw_guess)
-        st.session_state.last_message = ("error", err)
-    else:
-        st.session_state.history.append(guess_int)
-        secret = st.session_state.secret
-        outcome, message = check_guess(guess_int, secret)
+                log_investigation(lines, "fix", "started")
+                st.write("🔧 **Step 3:** Proposing fixes...")
+                fix = propose_fix(code_input, bugs)
+                log_investigation(lines, "fix", "done")
 
-        # Store hint and outcome in session state so they 
-        # persist after rerun
-        st.session_state.last_message = ("hint", message)
+                log_investigation(lines, "verify", "started")
+                st.write("✅ **Step 4:** Verifying solution...")
+                verification = verify_fix(code_input, bugs, fix)
+                log_investigation(lines, "verify", "done")
 
-        st.session_state.score = update_score(
-            current_score=st.session_state.score,
-            outcome=outcome,
-            attempt_number=st.session_state.attempts,
+                status.update(
+                    label="✅ Investigation complete!", state="complete", expanded=False
+                )
+
+                verdict = parse_verification_verdict(verification)
+                bug_count = count_bugs_mentioned(bugs)
+
+                entry = {
+                    "code": code_input,
+                    "result": {
+                        "analysis": analysis,
+                        "bugs": bugs,
+                        "fix": fix,
+                        "verification": verification,
+                    },
+                    "verdict": verdict,
+                    "bug_count": bug_count,
+                }
+                st.session_state.current_result = entry
+                st.session_state.history.insert(0, entry)
+
+            except Exception as e:
+                log_error(e, "investigation")
+                status.update(label="❌ Investigation failed", state="error")
+                st.error(f"Something went wrong: {e}")
+
+        st.rerun()
+
+# ---------------------------------------------------------------------------
+# Display current investigation results
+# ---------------------------------------------------------------------------
+if st.session_state.current_result:
+    r = st.session_state.current_result
+    res = r["result"]
+    verdict = r["verdict"]
+    bug_count = r["bug_count"]
+
+    st.divider()
+    st.subheader("Investigation Report")
+
+    verdict_icons = {
+        "VERIFIED": "✅",
+        "PARTIAL": "⚠️",
+        "INCORRECT": "❌",
+        "UNKNOWN": "❓",
+    }
+    col1, col2 = st.columns(2)
+    col1.metric("Bugs Found", bug_count)
+    col2.metric("Fix Status", f"{verdict_icons.get(verdict, '❓')} {verdict}")
+
+    with st.expander("📋 Step 1 — Code Analysis", expanded=True):
+        st.write(res["analysis"])
+        st.code(res["analysis"], language="text")
+
+    with st.expander("🐛 Step 2 — Bugs Identified", expanded=True):
+        st.write(res["bugs"])
+        st.code(res["bugs"], language="text")
+
+    with st.expander("🔧 Step 3 — Proposed Fix", expanded=True):
+        st.write(res["fix"])
+        st.caption("Fixed code (copy-ready):")
+        st.code(extract_code_block(res["fix"]), language="python")
+
+    with st.expander("✅ Step 4 — Verification", expanded=True):
+        if verdict == "VERIFIED":
+            st.success(res["verification"])
+        elif verdict == "PARTIAL":
+            st.warning(res["verification"])
+        else:
+            st.error(res["verification"])
+        st.code(res["verification"], language="text")
+
+# ---------------------------------------------------------------------------
+# Past investigations
+# ---------------------------------------------------------------------------
+if len(st.session_state.history) > 1:
+    st.divider()
+    st.subheader("Past Investigations")
+    for i, item in enumerate(st.session_state.history[1:], 1):
+        label = (
+            f"Investigation #{len(st.session_state.history) - i} — "
+            f"{item['bug_count']} bug(s) · Fix: {item['verdict']}"
         )
+        with st.expander(label):
+            st.code(item["code"], language="python")
 
-        if outcome == "Win":
-            st.session_state.status = "won"
-            st.session_state.last_message = (
-                "win",
-                f"You won! The secret was {st.session_state.secret}. "
-                f"Final score: {st.session_state.score}"
-            )
-        elif st.session_state.attempts >= attempt_limit:
-            st.session_state.status = "lost"
-            st.session_state.last_message = (
-                "lost",
-                f"Out of attempts! The secret was {st.session_state.secret}. "
-                f"Score: {st.session_state.score}"
-            )
-
-    st.rerun()  # Force immediate refresh so display updates instantly
-
-# Only show hints and errors during active gameplay
-if "last_message" in st.session_state:
-    msg_type, msg_text = st.session_state.last_message
-    if msg_type == "error":
-        st.error(msg_text)
-    elif msg_type == "hint" and show_hint:
-        st.warning(msg_text)
+# ---------------------------------------------------------------------------
+# Developer debug panel
+# ---------------------------------------------------------------------------
+with st.expander("🛠 Developer Debug Info"):
+    st.write("Investigations this session:", len(st.session_state.history))
+    log_path = "app.log"
+    if os.path.exists(log_path):
+        with open(log_path) as f:
+            recent = f.readlines()[-30:]
+        st.code("".join(recent), language="text")
+    else:
+        st.write("No log file yet — run an investigation first.")
 
 st.divider()
-st.caption("Built by an AI that claims this code is production-ready.")
+st.caption("Powered by Google Gemini (free tier) · Built with Streamlit")

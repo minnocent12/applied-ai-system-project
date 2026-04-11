@@ -1,84 +1,63 @@
+"""
+Helper utilities for parsing and interpreting agent responses.
 
-def get_range_for_difficulty(difficulty: str):
-    """Return (low, high) inclusive range for a given difficulty."""
-    # FIX: Refactored from app.py using Claude Code Agent Mode.
-    # Bug fixed: Hard mode returned (1, 50) which was easier than Normal (1, 100).
-    # Claude moved the function but missed the fix — caught by pytest and fixed manually.
-    if difficulty == "Easy":
-        return 1, 20
-    if difficulty == "Normal":
-        return 1, 100
-    if difficulty == "Hard":
-        return 1, 200   # was 1, 50 — fixed after pytest caught it
-    return 1, 100
+These functions are used by app.py to extract structured information
+from the free-text responses returned by the Claude agent steps.
+"""
+
+import re
 
 
-def parse_guess(raw: str):
+def extract_code_block(text: str) -> str:
     """
-    Parse user input into an int guess.
+    Extract the first Python code block from a markdown-formatted string.
 
-    Returns: (ok: bool, guess_int: int | None, error_message: str | None)
+    Returns the raw code without the ``` fences, or the original text
+    stripped if no fenced block is found.
     """
-    # FIX: Refactored from app.py using Claude Code Agent Mode.
-    # No bug here — clean move only. Claude correctly preserved all logic.
-    if raw is None:
-        return False, None, "Enter a guess."
-
-    if raw == "":
-        return False, None, "Enter a guess."
-
-    try:
-        if "." in raw:
-            value = int(float(raw))
-        else:
-            value = int(raw)
-    except Exception:
-        return False, None, "That is not a number."
-
-    return True, value, None
+    pattern = r"```(?:python)?\n(.*?)```"
+    match = re.search(pattern, text, re.DOTALL)
+    if match:
+        return match.group(1).strip()
+    return text.strip()
 
 
-def check_guess(guess, secret):
+def count_bugs_mentioned(bugs_text: str) -> int:
     """
-    Compare guess to secret and return (outcome, message).
+    Count the number of bugs listed in the agent's bug-identification response.
 
-    outcome examples: "Win", "Too High", "Too Low"
+    Looks for numbered list items (e.g. "1.", "2.") as produced by the
+    SYSTEM_IDENTIFY prompt in agent.py.
+
+    Returns 0 for empty/no-bug responses, otherwise the count found.
     """
-    if guess == secret:
-        return "Win", "🎉 Correct!"
-
-    try:
-        # FIX: Refactored from app.py using Claude Code Agent Mode.
-        # Bug fixed: hint messages were swapped — Go HIGHER/LOWER were reversed.
-        # Claude moved the function and corrected the condition logic.
-        if guess > secret:
-            return "Too High", "📉 Go LOWER!" # was "Go HIGHER" before fix
-        else:
-            return "Too Low", "📈 Go HIGHER!" # was "Go LOWER" before fix
-    except TypeError:
-        g = str(guess)
-        if g == secret:
-            return "Win", "🎉 Correct!"
-        if g > secret:
-            return "Too High", "📉 Go LOWER!"
-        return "Too Low", "📈 Go HIGHER!"
+    if not bugs_text or not bugs_text.strip():
+        return 0
+    if "no bugs found" in bugs_text.lower():
+        return 0
+    # Match numbered list items ("1.", "2.") OR "Bug #N" style headings
+    numbered = re.findall(r"^\s*\d+\.", bugs_text, re.MULTILINE)
+    bug_hash = re.findall(r"bug\s*#\s*\d+", bugs_text, re.IGNORECASE)
+    return len(numbered) or len(bug_hash)
 
 
-def update_score(current_score: int, outcome: str, attempt_number: int):
-    """Update score based on outcome and attempt number."""
-    # FIX: Refactored from app.py using Claude Code Agent Mode.
-    # Bug fixed: wrong guesses on even attempts were rewarding +5 points.
-    # Claude removed the attempt_number % 2 condition that caused score to go up.
-    if outcome == "Win":
-        points = 100 - 10 * attempt_number
-        if points < 10:
-            points = 10
-        return current_score + points
+def parse_verification_verdict(verification_text: str) -> str:
+    """
+    Extract the verdict keyword from the agent's verification response.
 
-    if outcome == "Too High":
-        return current_score - 5    # was: if even attempt, +5 (wrong!)
+    The SYSTEM_VERIFY prompt asks the agent to start with VERIFIED, PARTIAL,
+    or INCORRECT on its own line. This function returns whichever keyword
+    appears first (case-insensitive).
 
-    if outcome == "Too Low":
-        return current_score - 5
-
-    return current_score
+    Returns one of: "VERIFIED" | "PARTIAL" | "INCORRECT" | "UNKNOWN"
+    """
+    text_upper = verification_text.upper()
+    # Check PARTIAL before VERIFIED because "PARTIAL" doesn't contain "VERIFIED"
+    # but we want to avoid false positives if both words appear.
+    if "PARTIAL" in text_upper:
+        return "PARTIAL"
+    if "VERIFIED" in text_upper:
+        return "VERIFIED"
+    if "INCORRECT" in text_upper:
+        return "INCORRECT"
+    return "UNKNOWN"

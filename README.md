@@ -1,123 +1,134 @@
-# 🎮 Game Glitch Investigator: The Impossible Guesser
+# 🔍 AI Code Glitch Investigator
 
-## 🚨 The Situation
-
-You asked an AI to build a simple "Number Guessing Game" using Streamlit.
-It wrote the code, ran away, and now the game is unplayable. 
-
-- You can't win.
-- The hints lie to you.
-- The secret number seems to have commitment issues.
-
-## 🛠️ Setup
-
-1. Install dependencies: `pip install -r requirements.txt`
-2. Run the broken app: `python -m streamlit run app.py`
-
-## 🕵️‍♂️ Your Mission
-
-1. **Play the game.** Open the "Developer Debug Info" tab in the app to see the secret number. Try to win.
-2. **Find the State Bug.** Why does the secret number change every time you click "Submit"? Ask ChatGPT: *"How do I keep a variable from resetting in Streamlit when I click a button?"*
-3. **Fix the Logic.** The hints ("Higher/Lower") are wrong. Fix them.
-4. **Refactor & Test.** - Move the logic into `logic_utils.py`.
-   - Run `pytest` in your terminal.
-   - Keep fixing until all tests pass!
-
-## 📝 Document Your Experience
-
-### 🎮 Game Purpose
-Game Glitch Investigator is a number guessing game built with 
-Python and Streamlit. The player picks a difficulty level, then 
-tries to guess a secret number within a limited number of attempts. 
-After each guess, the game gives a hint telling the player to go 
-higher or lower. The player earns points for guessing correctly 
-and loses points for wrong guesses. The game was intentionally 
-shipped with bugs as a learning exercise — the goal is to find, 
-diagnose, and fix the glitches using AI tools like Claude Code 
-in VS Code.
+An AI-powered debugging assistant built with Python, Streamlit, and the Google Gemini API (free tier).  
+Paste buggy Python code and a four-step AI agent will analyze it, find bugs, propose fixes, and verify its own work.
 
 ---
 
-### 🐛 Bugs Found
+## ✨ AI Feature: Agentic Workflow
 
-**Bug 1 — Hints pointed the player in the wrong direction (Logic Error)**
-The `check_guess` function had swapped return messages. When a 
-guess was too high, the game said "Go HIGHER" instead of "Go LOWER", 
-making the game nearly unwinnable if the player trusted the hints.
+The app uses an **agentic loop** — the AI doesn't just answer in one shot. It follows a deliberate, multi-step reasoning chain:
 
-**Bug 2 — Attempts counter started at 1 instead of 0 (Off-by-One Error)**
-The session state initialized `attempts = 1`, so players lost one 
-guess before they even started. On Normal difficulty, the game 
-showed 7 attempts left instead of 8.
+| Step | What happens |
+|------|-------------|
+| 1. Analyze | Gemini reads the code and describes its intended purpose |
+| 2. Identify | Gemini lists every bug found, with line numbers and severity |
+| 3. Fix | Gemini produces corrected code plus a change log |
+| 4. Verify | Gemini critiques its own fix and returns VERIFIED / PARTIAL / INCORRECT |
 
-**Bug 3 — Hard mode range was easier than Normal (Logic Error)**
-`get_range_for_difficulty` returned `(1, 50)` for Hard mode, which 
-is a narrower range than Normal `(1, 100)`. Hard mode should be 
-harder, not easier.
-
-**Bug 4 — Wrong guesses could increase the score (Logic Error)**
-The `update_score` function rewarded the player with +5 points on 
-even-numbered wrong attempts due to an `attempt_number % 2 == 0` 
-condition that made no logical sense.
-
-**Bug 5 — New Game button did not fully reset the game (Logic Error)**
-Clicking New Game only reset the secret number. The status, score, 
-history, and attempts were left unchanged, freezing the player out 
-of a new round.
-
-**Bug 6 — String/int type switching every other attempt (Logic Error)**
-The submit block converted the secret number to a string on even 
-attempts, causing incorrect comparisons and unreliable hints every 
-other guess.
+Each step's output feeds into the next, making the agent more accurate than a single prompt. The UI streams real-time progress so you can watch each step execute.
 
 ---
 
-### 🔧 Fixes Applied
+## 🗺️ System Architecture
 
-**Fix 1 — Swapped hint messages in `check_guess`:**
-Moved `check_guess` from `app.py` into `logic_utils.py` using 
-Claude Code Agent Mode. Fixed the return messages so 
-`guess > secret` returns "Go LOWER" and `guess < secret` returns 
-"Go HIGHER". Verified with pytest and live gameplay.
+![System Architecture](assets/architecture.png)
 
-**Fix 2 — Attempts counter initialized to 0:**
-Changed `st.session_state.attempts = 1` to 
-`st.session_state.attempts = 0` in `app.py`. The attempts left 
-counter now correctly shows the full number of attempts at the 
-start of each game.
+> Regenerate the diagram any time with: `python generate_diagram.py`
 
-**Fix 3 — Hard mode range corrected:**
-Changed `return 1, 50` to `return 1, 200` in 
-`get_range_for_difficulty`. This bug was caught automatically 
-by the pytest test `test_hard_range_wider_than_normal` after 
-Claude missed it during the initial refactor.
+**Data flow summary**
 
-**Fix 4 — Score logic cleaned up:**
-Removed the `attempt_number % 2 == 0` condition from 
-`update_score`. Wrong guesses now always deduct 5 points 
-regardless of attempt number.
+| Layer | Component | Role |
+|-------|-----------|------|
+| Input | `app.py` text area | User pastes buggy Python code |
+| Validation | `guardrails.py` | Rejects bad input before any API call |
+| Agent | `agent.py` (4 steps) | Analyze → Identify → Fix → Verify |
+| AI Model | Google Gemini API | Responds to each step prompt |
+| Helpers | `logic_utils.py` | Parses AI responses into structured data |
+| Output | `app.py` results panel | Displays report with copy buttons |
+| Human check | User reviews report | Reads, copies, and applies the fix |
+| Reliability | `tests/test_agent.py` | 23 tests verify logic without a real API key |
 
-**Fix 5 — New Game fully resets all state:**
-Updated the New Game button handler to reset attempts, score, 
-status, history, last_message, and input field. Also added 
-difficulty change detection to reset everything when the player 
-switches difficulty.
+---
 
-**Fix 6 — Removed string/int type switching:**
-Deleted the buggy `if st.session_state.attempts % 2 == 0` block 
-from the submit handler. The secret is now always compared as an 
-integer. Also removed the now-unnecessary `try/except TypeError` 
-block from `check_guess` in `logic_utils.py`.
+## 🚀 Setup
 
-## 📸 Demo
+### 1. Clone and enter the project
 
+```bash
+git clone <repo-url>
+cd applied-ai-system-project
+```
 
-<img width="1512" height="982" alt="1" src="https://github.com/user-attachments/assets/3dbe41a8-b9a3-4547-8098-a9938d3384d0" />
-<img width="1512" height="982" alt="2" src="https://github.com/user-attachments/assets/dfe06f86-420a-4454-926a-b682a6f40373" />
-<img width="1512" height="982" alt="3" src="https://github.com/user-attachments/assets/ec7720ba-573b-4cf7-911e-65fc317ab785" />
-<img width="1512" height="982" alt="4" src="https://github.com/user-attachments/assets/7fe9fd84-f65e-4849-890e-4de8c2b0a25e" />
+### 2. Create a virtual environment
 
+```bash
+python -m venv venv
+source venv/bin/activate        # macOS / Linux
+# venv\Scripts\activate         # Windows
+```
 
-## 🚀 Stretch Features
+### 3. Install dependencies
 
-- [ ] [If you choose to complete Challenge 4, insert a screenshot of your Enhanced Game UI here]
+```bash
+pip install -r requirements.txt
+```
+
+### 4. Get a free Gemini API key
+
+1. Go to **https://aistudio.google.com/app/apikey**
+2. Click **"Create API key"** and copy it
+
+### 5. Add the key to the project
+
+```bash
+cp .env.example .env
+# Open .env and replace  your-gemini-api-key-here  with your real key
+```
+
+### 6. Run the app
+
+```bash
+streamlit run app.py
+```
+
+Open [http://localhost:8501](http://localhost:8501) in your browser.
+
+---
+
+## 🧪 Running Tests
+
+```bash
+pytest tests/ -v
+```
+
+All 22 tests cover:
+- Input validation and guardrails
+- Response parsing helpers
+- The full agentic loop (API calls are mocked — no key required for tests)
+
+---
+
+## 📂 Project Structure
+
+```
+├── app.py            # Streamlit UI — real-time step-by-step investigation display
+├── agent.py          # Agentic loop: analyze → identify → fix → verify
+├── logic_utils.py    # Response parsing helpers (code extraction, bug counting, verdict parsing)
+├── guardrails.py     # Input validation, logging, error handling
+├── requirements.txt  # Python dependencies
+├── .env.example      # API key template
+├── app.log           # Auto-generated API call log (git-ignored)
+└── tests/
+    └── test_agent.py # 22 pytest tests
+```
+
+---
+
+## 🛡️ Guardrails & Logging
+
+- **Input validation**: rejects empty input, snippets under 10 characters, or files over 200 lines
+- **Logging**: every API call is logged to `app.log` with timestamp, model, and token counts
+- **Error handling**: API timeouts and unexpected errors are caught and surfaced in the UI without crashing
+
+---
+
+## 🔧 Configuration
+
+Override the default model via `.env`:
+
+```
+GEMINI_MODEL=gemini-2.0-flash-lite
+```
+
+Default is `gemini-2.0-flash` — fast, free tier, 1,500 requests/day.
