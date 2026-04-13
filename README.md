@@ -113,7 +113,7 @@ def average(numbers):
 ### 1. Clone and enter the project
 
 ```bash
-git clone <repo-url>
+git clone https://github.com/minnocent12/applied-ai-system-project.git
 cd applied-ai-system-project
 ```
 
